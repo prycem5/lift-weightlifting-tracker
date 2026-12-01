@@ -32,6 +32,10 @@ export const deleteActiveSet = async (localId: number): Promise<void> => {
   await db.activeSets.delete(localId);
 };
 
+export const deleteActiveSetsForExercise = async (exerciseId: string): Promise<void> => {
+  await db.activeSets.where("exerciseId").equals(exerciseId).delete();
+};
+
 // Clear cached session after syncing to DynamoDB via API Gateway or canceling
 export const clearActiveSession = async (): Promise<void> => {
   await db.transaction("rw", [db.activeWorkout, db.activeSets], async () => {

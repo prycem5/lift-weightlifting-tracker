@@ -1,347 +1,294 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PRModal } from "./prModal";
-import { Exercise, Workout, PR } from "@/types/liftEntities";
-import { ActiveSet, ActiveWorkout } from "@/utils/db";
+import type { Exercise } from "@/types/liftEntities";
+import type { ActiveSet, ActiveWorkout } from "@/utils/db";
 import {
+  deleteActiveSetsForExercise,
   saveActiveWorkout,
   saveActiveSet,
   updateActiveSet,
-  deleteActiveSet,
   clearActiveSession,
 } from "@/utils/cache";
-import { ChevronUp, ChevronDown, Plus, Minus } from "lucide-react";
 import { ConfirmModal } from "@/components/themed/confirmModal";
+import { BottomSheet } from "@/components/themed/bottomSheet";
 import { SearchBar } from "@/components/themed/searchBar";
-import { THEME_TOKENS, Theme } from "@/types/themes";
-import { RestoredWorkoutData } from "@/app/(pwa)/dashboard/page";
-import {
-  createRequest,
-  updateRequest,
-  readRequest,
-} from "@/utils/api";
+import { ExerciseSetCard } from "@/components/themed/exerciseSetCard";
+import { WorkoutTimer } from "@/components/themed/workoutTimer";
+import type { RestoredWorkoutData } from "@/app/(pwa)/dashboard/page";
+import { useAppData } from "@/context/AppDataContext";
+import { submitWorkoutSession } from "@/utils/workoutSync";
+import type { BrokenPR, WorkoutExerciseGroup } from "@/utils/workoutSync";
 
 interface ActiveWorkoutSheetProps {
-  theme?: Theme;
   restoredData?: RestoredWorkoutData | null;
   onWorkoutEnd: () => void;
 }
 
-interface SelectedExerciseGroup {
-  exerciseId: string;
-  exerciseName: string;
-  sets: ActiveSet[];
+interface WorkoutSummary {
+  durationSeconds: number;
+  volume: number;
+  setCount: number;
 }
 
 export const ActiveWorkoutSheet = ({
-  theme = "dark",
   restoredData,
   onWorkoutEnd,
 }: ActiveWorkoutSheetProps) => {
-  const t = THEME_TOKENS[theme];
-
-  const [workoutStart, setWorkoutStart] = useState<Date>(() => {
-    return restoredData ? new Date(restoredData.workout.timestamp) : new Date();
-  });
-  const [elapsedSeconds, setElapsedSeconds] = useState(() => {
-    if (restoredData) {
-      const startTime = new Date(restoredData.workout.timestamp).getTime();
-      return Math.max(0, Math.floor((Date.now() - startTime) / 1000));
-    }
-    return 0;
-  });
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [confirmModal, setConfirmModal] = useState<"cancel" | "finish" | null>(null);
-  const [canScroll, setCanScroll] = useState(false);
+  const { prs, refreshAppData } = useAppData();
+  const [workoutStart] = useState<Date>(() =>
+    restoredData ? new Date(restoredData.workout.timestamp) : new Date()
+  );
+  const [isExpanded, setIsExpanded] = useState(() => !restoredData);
+  const [confirmModal, setConfirmModal] = useState<"cancel" | "finish" | null>(
+    null
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [prSummaryList, setPrSummaryList] = useState<Array<{ exerciseName: string; weight: number; previousWeight?: number }>>([]);
+  const [prSummaryList, setPrSummaryList] = useState<BrokenPR[]>([]);
   const [showPRModal, setShowPRModal] = useState(false);
-
-  // Rebuild grouped exercise cards from restored sets if resuming
-  const [exerciseGroups, setExerciseGroups] = useState<SelectedExerciseGroup[]>(() => {
-    if (!restoredData || restoredData.sets.length === 0) return [];
-
-    const map: Record<string, SelectedExerciseGroup> = {};
-    for (const set of restoredData.sets) {
-      if (!map[set.exerciseId]) {
-        map[set.exerciseId] = {
-          exerciseId: set.exerciseId,
-          exerciseName: set.exerciseName,
-          sets: [],
-        };
-      }
-      map[set.exerciseId].sets.push(set);
-    }
-    return Object.values(map);
+  const [workoutSummary, setWorkoutSummary] = useState<WorkoutSummary>({
+    durationSeconds: 0,
+    volume: 0,
+    setCount: 0,
   });
+  const [removeTarget, setRemoveTarget] = useState<{
+    exerciseId: string;
+    exerciseName: string;
+  } | null>(null);
+  const [writeError, setWriteError] = useState<string | null>(null);
 
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  // Timer interval
-  useEffect(() => {
-    intervalRef.current = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, []);
-
-  // Save active session record to Dexie if not restored
-  useEffect(() => {
-    if (!restoredData) {
-      const initialWorkout: ActiveWorkout = {
-        localId: "active-session",
-        PK: "!",
-        SK: "!",
-        timestamp: workoutStart.toISOString(),
-        duration: 0,
-      };
-      saveActiveWorkout(initialWorkout);
+  const [exerciseGroups, setExerciseGroups] = useState<WorkoutExerciseGroup[]>(
+    () => {
+      if (!restoredData || restoredData.sets.length === 0) return [];
+      const groups = new Map<string, WorkoutExerciseGroup>();
+      for (const set of restoredData.sets) {
+        let group = groups.get(set.exerciseId);
+        if (!group) {
+          group = {
+            exerciseId: set.exerciseId,
+            exerciseName: set.exerciseName,
+            sets: [],
+          };
+          groups.set(set.exerciseId, group);
+        }
+        group.sets.push(set);
+      }
+      return [...groups.values()];
     }
+  );
+
+  useEffect(() => {
+    if (restoredData) return;
+    const initialWorkout: ActiveWorkout = {
+      localId: "active-session",
+      PK: "!",
+      SK: "!",
+      timestamp: workoutStart.toISOString(),
+      duration: 0,
+    };
+    void saveActiveWorkout(initialWorkout).catch((error: unknown) => {
+      console.error("Failed to persist active workout:", error);
+      setWriteError("Your workout could not be saved locally.");
+    });
   }, [restoredData, workoutStart]);
 
-  // Delay scrolling during layout animation
-  useEffect(() => {
-    let timeout: NodeJS.Timeout;
-    if (isExpanded) {
-      timeout = setTimeout(() => setCanScroll(true), 250);
-    } else {
-      setCanScroll(false);
-    }
-    return () => clearTimeout(timeout);
-  }, [isExpanded]);
+  const formatWorkoutDate = (date: Date): string =>
+    `${date.getMonth() + 1}/${date.getDate()} Workout`;
 
-  const formatElapsed = (totalSeconds: number): string => {
-    const h = Math.floor(totalSeconds / 3600);
-    const m = Math.floor((totalSeconds % 3600) / 60);
-    const s = totalSeconds % 60;
-    const pad = (n: number) => n.toString().padStart(2, "0");
-    return `${pad(h)}:${pad(m)}:${pad(s)}`;
-  };
-
-  const formatWorkoutDate = (date: Date): string => {
-    return `${date.getMonth() + 1}/${date.getDate()} Workout`;
-  };
-
-  const onSelectExercise = async (exercise: Exercise): Promise<void> => {
+  const onSelectExercise = async (exercise: Exercise) => {
     const exerciseId = exercise.entityId;
-    const existing = exerciseGroups.find((g) => g.exerciseId === exerciseId);
-    const setIndex = existing ? existing.sets.length + 1 : 1;
-
+    const existing = exerciseGroups.find(
+      (group) => group.exerciseId === exerciseId
+    );
     const newSetData: Omit<ActiveSet, "localId"> = {
       PK: "!",
       SK: "!",
-      exerciseId: exerciseId,
+      exerciseId,
       exerciseName: exercise.name,
       reps: 0,
       weight: 0,
-      setIndex: setIndex,
+      setIndex: existing ? existing.sets.length + 1 : 1,
     };
 
-    const localId = await saveActiveSet(newSetData);
-    const createdSet: ActiveSet = { ...newSetData, localId: localId ?? Date.now() };
-
-    setExerciseGroups((prev) => {
-      const match = prev.find((g) => g.exerciseId === exerciseId);
-      if (match) {
-        return prev.map((g) =>
-          g.exerciseId === exerciseId ? { ...g, sets: [...g.sets, createdSet] } : g
-        );
-      }
-      return [
-        ...prev,
-        {
-          exerciseId,
-          exerciseName: exercise.name,
-          sets: [createdSet],
-        },
-      ];
-    });
-  };
-
-  const handleAddSetToGroup = async (exerciseId: string, exerciseName: string) => {
-    const existing = exerciseGroups.find((g) => g.exerciseId === exerciseId);
-    const setIndex = existing ? existing.sets.length + 1 : 1;
-    const newSetData: Omit<ActiveSet, "localId"> = {
-      PK: "!",
-      SK: "!",
-      exerciseId: exerciseId,
-      exerciseName: exerciseName,
-      reps: 0,
-      weight: 0,
-      setIndex,
-    };
-
-    const localId = await saveActiveSet(newSetData);
-    const createdSet: ActiveSet = { ...newSetData, localId: localId ?? Date.now() };
-
-    setExerciseGroups((prev) =>
-      prev.map((g) =>
-        g.exerciseId === exerciseId ? { ...g, sets: [...g.sets, createdSet] } : g
-      )
-    );
-  };
-
-  const handleRemoveSetFromGroup = async (exerciseId: string) => {
-    const targetGroup = exerciseGroups.find((g) => g.exerciseId === exerciseId);
-    if (!targetGroup || targetGroup.sets.length === 0) return;
-
-    // Delete the last set from Dexie
-    const setToRemove = targetGroup.sets[targetGroup.sets.length - 1];
-    if (setToRemove.localId !== undefined) {
-      await deleteActiveSet(setToRemove.localId);
-    }
-
-    // Update state: pop the set, or drop the group if empty
-    setExerciseGroups((prev) => {
-      return prev
-        .map((g) => {
-          if (g.exerciseId !== exerciseId) return g;
-          return { ...g, sets: g.sets.slice(0, -1) };
-        })
-        .filter((g) => g.sets.length > 0);
-    });
-  };
-
-  const handleUpdateSetValue = (
-    exerciseId: string,
-    setIndex: number,
-    field: "reps" | "weight",
-    value: number
-  ) => {
-    setExerciseGroups((prev) => {
-      let targetLocalId: number | undefined;
-
-      const updatedGroups = prev.map((g) => {
-        if (g.exerciseId !== exerciseId) return g;
-
-        const nextSets = [...g.sets];
-        const targetSet = nextSets[setIndex];
-        if (targetSet) {
-          targetLocalId = targetSet.localId;
-          nextSets[setIndex] = { ...targetSet, [field]: value };
+    try {
+      const localId = await saveActiveSet(newSetData);
+      const createdSet: ActiveSet = {
+        ...newSetData,
+        localId: localId ?? Date.now(),
+      };
+      setExerciseGroups((previous) => {
+        const match = previous.find((group) => group.exerciseId === exerciseId);
+        if (match) {
+          return previous.map((group) =>
+            group.exerciseId === exerciseId
+              ? { ...group, sets: [...group.sets, createdSet] }
+              : group
+          );
         }
-        return { ...g, sets: nextSets };
+        return [
+          ...previous,
+          { exerciseId, exerciseName: exercise.name, sets: [createdSet] },
+        ];
       });
+      setWriteError(null);
+    } catch (error) {
+      console.error("Failed to save exercise set:", error);
+      setWriteError("This set could not be saved locally. Please try again.");
+    }
+  };
 
-      if (targetLocalId !== undefined) {
-        updateActiveSet(targetLocalId, { [field]: value }).catch((err) => {
-          console.error("Failed to persist set update to Dexie:", err);
-        });
+  const handleAddSetToGroup = useCallback(
+    async (exerciseId: string, exerciseName: string) => {
+      const existing = exerciseGroups.find(
+        (group) => group.exerciseId === exerciseId
+      );
+      const newSetData: Omit<ActiveSet, "localId"> = {
+        PK: "!",
+        SK: "!",
+        exerciseId,
+        exerciseName,
+        reps: 0,
+        weight: 0,
+        setIndex: existing ? existing.sets.length + 1 : 1,
+      };
+
+      try {
+        const localId = await saveActiveSet(newSetData);
+        const createdSet: ActiveSet = {
+          ...newSetData,
+          localId: localId ?? Date.now(),
+        };
+        setExerciseGroups((previous) =>
+          previous.map((group) =>
+            group.exerciseId === exerciseId
+              ? { ...group, sets: [...group.sets, createdSet] }
+              : group
+          )
+        );
+        setWriteError(null);
+      } catch (error) {
+        console.error("Failed to save exercise set:", error);
+        setWriteError("This set could not be saved locally. Please try again.");
+      }
+    },
+    [exerciseGroups]
+  );
+
+  const removeExercise = async (exerciseId: string) => {
+    try {
+      await deleteActiveSetsForExercise(exerciseId);
+      setExerciseGroups((previous) =>
+        previous.filter((group) => group.exerciseId !== exerciseId)
+      );
+      setWriteError(null);
+    } catch (error) {
+      console.error("Failed to remove exercise sets:", error);
+      setWriteError("This exercise could not be removed. Please try again.");
+    }
+  };
+
+  const handleRemoveExercise = (
+    exerciseId: string,
+    exerciseName: string
+  ) => {
+    const group = exerciseGroups.find(
+      (item) => item.exerciseId === exerciseId
+    );
+    if (!group) return;
+
+    const hasEnteredValues = group.sets.some(
+      (set) => set.reps !== 0 || set.weight !== 0
+    );
+    if (hasEnteredValues) {
+      setRemoveTarget({ exerciseId, exerciseName });
+      return;
+    }
+    void removeExercise(exerciseId);
+  };
+
+  const handleUpdateSetValue = useCallback(
+    (
+      exerciseId: string,
+      setIndex: number,
+      field: "reps" | "weight",
+      value: number
+    ) => {
+      const targetSet = exerciseGroups
+        .find((group) => group.exerciseId === exerciseId)
+        ?.sets[setIndex];
+      if (targetSet?.localId !== undefined) {
+        void updateActiveSet(targetSet.localId, { [field]: value })
+          .then(() => setWriteError(null))
+          .catch((error: unknown) => {
+            console.error("Failed to persist set update to Dexie:", error);
+            setWriteError("A set update could not be saved locally.");
+          });
       }
 
-      return updatedGroups;
-    });
-  };
+      setExerciseGroups((previous) => {
+        const updatedGroups = previous.map((group) => {
+          if (group.exerciseId !== exerciseId) return group;
+          const nextSets = [...group.sets];
+          const targetSet = nextSets[setIndex];
+          if (targetSet) {
+            nextSets[setIndex] = { ...targetSet, [field]: value };
+          }
+          return { ...group, sets: nextSets };
+        });
+
+        return updatedGroups;
+      });
+    },
+    [exerciseGroups]
+  );
 
   const handleConfirmCancel = async () => {
     setConfirmModal(null);
-    await clearActiveSession();
-    onWorkoutEnd();
+    try {
+      await clearActiveSession();
+      onWorkoutEnd();
+    } catch (error) {
+      console.error("Failed to clear active workout:", error);
+      setWriteError("The workout could not be cleared. Please try again.");
+    }
   };
 
   const handleConfirmFinish = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
 
+    const durationSeconds = Math.max(
+      0,
+      Math.floor((Date.now() - workoutStart.getTime()) / 1000)
+    );
+    const allSets = exerciseGroups.flatMap((group) => group.sets);
+    const summary = {
+      durationSeconds,
+      volume: allSets.reduce(
+        (total, set) => total + (set.reps || 0) * (set.weight || 0),
+        0
+      ),
+      setCount: allSets.length,
+    };
+
     try {
-      const finalDuration = elapsedSeconds;
-      const workoutTimestamp = workoutStart.toISOString();
-
-      const workoutResponse = await createRequest<Workout>("workout", {
-        attributes: {
-          timestamp: workoutTimestamp,
-          duration: finalDuration,
-        },
+      const brokenPRs = await submitWorkoutSession({
+        timestamp: workoutStart.toISOString(),
+        duration: durationSeconds,
+        exerciseGroups,
+        prs,
       });
-
-      const workoutId = workoutResponse?.SK;
-      if (!workoutId) {
-        throw new Error("Failed to retrieve generated workoutId from response.");
-      }
-
-      const allSetsToSync: Array<{
-        exerciseId: string;
-        reps: number;
-        weight: number;
-        setIndex: number;
-      }> = [];
-
-      for (const group of exerciseGroups) {
-        group.sets.forEach((setItem, idx) => {
-          allSetsToSync.push({
-            exerciseId: group.exerciseId,
-            reps: setItem.reps,
-            weight: setItem.weight,
-            setIndex: idx + 1,
-          });
-        });
-      }
-
-      if (allSetsToSync.length > 0) {
-        await Promise.all(
-          allSetsToSync.map((set) =>
-            createRequest("set", {
-              workoutId: workoutId,
-              setIndex: set.setIndex,
-              attributes: {
-                exerciseId: set.exerciseId,
-                reps: set.reps,
-                weight: set.weight,
-              },
-            })
-          )
-        );
-      }
-
-      const brokenPRs: Array<{ exerciseName: string; weight: number; previousWeight?: number }> = [];
-
-      try {
-        let existingPRs: PR[] = [];
-        try {
-          const fetched = await readRequest<PR[]>("pr");
-          existingPRs = Array.isArray(fetched) ? fetched : [];
-        } catch {
-          existingPRs = [];
-        }
-
-        const prMap = new Map(existingPRs.map((p) => [p.exerciseId, p]));
-
-        for (const group of exerciseGroups) {
-          const maxWeight = Math.max(...group.sets.map((s) => s.weight || 0), 0);
-          if (maxWeight <= 0) continue;
-
-          const currentPR = prMap.get(group.exerciseId);
-
-          if (!currentPR) {
-            await createRequest("pr", {
-              exerciseId: group.exerciseId,
-              attributes: { weight: maxWeight },
-            });
-            brokenPRs.push({ exerciseName: group.exerciseName, weight: maxWeight });
-          } else if (maxWeight > currentPR.weight) {
-            const rawExerciseId = group.exerciseId.replace("exercise#","");
-            await updateRequest(`pr/${rawExerciseId}`, {
-              attributes: { weight: maxWeight },
-            });
-            brokenPRs.push({
-              exerciseName: group.exerciseName,
-              weight: maxWeight,
-              previousWeight: currentPR.weight,
-            });
-          }
-        }
-      } catch (prErr) {
-        console.error("Non-blocking PR calculation error:", prErr);
-      }
-
-      await clearActiveSession();
+      setWorkoutSummary(summary);
       setConfirmModal(null);
       setPrSummaryList(brokenPRs);
+      setIsExpanded(false);
       setShowPRModal(true);
+      try {
+        await refreshAppData();
+      } catch (error) {
+        console.error("Workout saved, but app data refresh failed:", error);
+      }
     } catch (error) {
       console.error("Error finalizing workout:", error);
       alert("Failed to save workout to server. Your progress is kept locally.");
@@ -351,178 +298,91 @@ export const ActiveWorkoutSheet = ({
     }
   };
 
+  const handleClosePRModal = () => {
+    setShowPRModal(false);
+    onWorkoutEnd();
+  };
+
   return (
     <>
-      <div
-        className={`w-full ${
-          isExpanded
-            ? "fixed inset-x-0 bottom-0 z-40 p-4 max-h-screen flex flex-col justify-end backdrop-blur-sm"
-            : "relative mb-2"
-        }`}
-      >
-        <div
-          className={`${t.barBg} ${t.barBorder} border rounded-2xl shadow-2xl overflow-hidden flex flex-col ${
-            isExpanded ? "h-[85vh] p-0" : "max-h-20 px-4 py-3"
-          }`}
+      {!isExpanded && (
+        <button
+          type="button"
+          onClick={() => setIsExpanded(true)}
+          className="flex h-[60px] w-full items-center justify-between rounded-[14px] border border-border-subtle bg-elevated px-3 text-left active:opacity-80"
+          aria-label="Resume workout"
         >
-          {!isExpanded ? (
+          <div>
+            <span className="block text-xs text-muted">Workout in progress</span>
+            <WorkoutTimer
+              startTime={workoutStart}
+              variant="compact"
+              className="text-primary"
+            />
+          </div>
+          <span className="text-[13px] font-semibold text-accent">Resume</span>
+        </button>
+      )}
+
+      <BottomSheet
+        isOpen={isExpanded}
+        onClose={() => setIsExpanded(false)}
+        height="85dvh"
+        label="Active workout"
+      >
+        <div className="flex min-h-0 flex-1 flex-col">
+          <header
+            data-sheet-drag-handle
+            className="shrink-0 touch-none border-b border-border-subtle px-4 pb-3"
+          >
+            <p className="text-xs text-muted">{formatWorkoutDate(workoutStart)}</p>
+            <WorkoutTimer
+              startTime={workoutStart}
+              variant="header"
+              className="text-primary"
+            />
+          </header>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 pb-8">
+            <SearchBar onSelectExercise={onSelectExercise} />
+            <div className="space-y-3">
+              {exerciseGroups.map((group) => (
+                <ExerciseSetCard
+                  key={group.exerciseId}
+                  exerciseId={group.exerciseId}
+                  exerciseName={group.exerciseName}
+                  sets={group.sets}
+                  onAddSet={handleAddSetToGroup}
+                  onRemoveExercise={handleRemoveExercise}
+                  onUpdateSetValue={handleUpdateSetValue}
+                />
+              ))}
+            </div>
+            {writeError && (
+              <p className="text-sm text-danger" role="alert">
+                {writeError}
+              </p>
+            )}
+          </div>
+
+          <footer className="flex shrink-0 gap-2 border-t border-border-subtle bg-surface px-4 pt-3 pb-[max(env(safe-area-inset-bottom),24px)]">
             <button
               type="button"
-              onClick={() => setIsExpanded(true)}
-              className="w-full flex items-center justify-between focus:outline-none"
-              aria-expanded={isExpanded}
+              onClick={() => setConfirmModal("cancel")}
+              className="h-12 flex-1 rounded-xl bg-danger/12 text-[15px] font-semibold text-danger transition-opacity active:opacity-80"
             >
-              <div className="text-left">
-                <p className={`text-xs ${t.barSubtext} leading-tight`}>
-                  {formatWorkoutDate(workoutStart)}
-                </p>
-                <p className={`text-base font-semibold ${t.barText} leading-tight tabular-nums`}>
-                  {formatElapsed(elapsedSeconds)}
-                </p>
-              </div>
-              <ChevronUp size={18} className={t.barSubtext} />
+              Cancel
             </button>
-          ) : (
-            <div className="w-full flex-1 flex flex-col h-full overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setIsExpanded(false)}
-                className={`w-full py-2.5 flex items-center justify-center border-b ${t.barBorder} ${t.collapseHeaderBg} transition-colors focus:outline-none`}
-                aria-label="Collapse workout view"
-              >
-                <ChevronDown size={20} className={t.barSubtext} />
-              </button>
-
-              <div
-                className={`p-4 flex-1 flex flex-col justify-between space-y-4 ${
-                  canScroll
-                    ? "overflow-y-auto"
-                    : "overflow-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                }`}
-              >
-                <div className="w-full space-y-4">
-                  <div className="flex items-center justify-between pb-2 border-b border-zinc-800">
-                    <div>
-                      <p className={`text-xs ${t.barSubtext}`}>{formatWorkoutDate(workoutStart)}</p>
-                      <p className={`text-xl font-bold ${t.barText} tabular-nums`}>
-                        {formatElapsed(elapsedSeconds)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="w-full">
-                    <SearchBar onSelectExercise={onSelectExercise} />
-                  </div>
-
-                  {/* Render Exercise Cards with Sets */}
-                  <div className="w-full space-y-3">
-                    {exerciseGroups.map((group) => (
-                      <div
-                        key={group.exerciseId}
-                        className="bg-zinc-950/30 border border-zinc-800 rounded-xl p-3.5 space-y-3"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm font-semibold text-zinc-200">
-                            {group.exerciseName}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleAddSetToGroup(group.exerciseId, group.exerciseName)
-                              }
-                              className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors"
-                              aria-label={`Add set to ${group.exerciseName}`}
-                            >
-                              <Plus size={14} />
-                              <span>Set</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveSetFromGroup(group.exerciseId)}
-                              className="flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors"
-                              aria-label={`Remove last set from ${group.exerciseName}`}
-                            >
-                              <Minus size={14} />
-                              <span>Set</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2">
-                          {group.sets.map((item, index) => (
-                            <div
-                              key={item.localId ?? index}
-                              className="flex items-center gap-3 text-xs text-zinc-400"
-                            >
-                              <span className="w-8 font-mono">#{index + 1}</span>
-                              <div className="flex items-center gap-1.5 flex pr-10">
-                                <label htmlFor={`reps-${group.exerciseId}-${index}`}>Reps:</label>
-                                <input
-                                  id={`reps-${group.exerciseId}-${index}`}
-                                  type="number"
-                                  min="0"
-                                  value={item.reps || ""}
-                                  placeholder="0"
-                                  onChange={(e) =>
-                                    handleUpdateSetValue(
-                                      group.exerciseId,
-                                      index,
-                                      "reps",
-                                      parseInt(e.target.value, 10) || 0
-                                    )
-                                  }
-                                  className="w-16 px-2 py-1 rounded bg-zinc-900 border border-zinc-800 text-zinc-100 text-center focus:outline-none focus:border-zinc-600"
-                                />
-                              </div>
-                              <div className="flex items-center gap-1.5 flex">
-                                <label htmlFor={`weight-${group.exerciseId}-${index}`}>Weight:</label>
-                                <input
-                                  id={`weight-${group.exerciseId}-${index}`}
-                                  type="number"
-                                  min="0"
-                                  value={item.weight || ""}
-                                  placeholder="0"
-                                  onChange={(e) =>
-                                    handleUpdateSetValue(
-                                      group.exerciseId,
-                                      index,
-                                      "weight",
-                                      parseFloat(e.target.value) || 0
-                                    )
-                                  }
-                                  className="w-16 px-2 py-1 rounded bg-zinc-900 border border-zinc-800 text-zinc-100 text-center focus:outline-none focus:border-zinc-600"
-                                />
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmModal("cancel")}
-                    className="flex-1 py-2.5 rounded-xl text-xs font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmModal("finish")}
-                    className="flex-1 py-2.5 rounded-xl text-xs font-medium text-zinc-950 bg-zinc-100 hover:bg-white transition-colors"
-                  >
-                    Finish
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+            <button
+              type="button"
+              onClick={() => setConfirmModal("finish")}
+              className="h-12 flex-1 rounded-xl bg-accent text-[15px] font-bold text-accent-contrast transition-opacity active:opacity-80"
+            >
+              Finish
+            </button>
+          </footer>
         </div>
-      </div>
+      </BottomSheet>
 
       <ConfirmModal
         isOpen={confirmModal === "cancel"}
@@ -542,19 +402,33 @@ export const ActiveWorkoutSheet = ({
         confirmLabel={isSubmitting ? "Saving..." : "Finish workout"}
         cancelLabel="Keep going"
         variant="default"
-        onConfirm={() => handleConfirmFinish()}
+        onConfirm={() => void handleConfirmFinish()}
         onClose={() => {
           if (!isSubmitting) setConfirmModal(null);
         }}
       />
 
+      <ConfirmModal
+        isOpen={removeTarget !== null}
+        title={`Remove ${removeTarget?.exerciseName ?? "exercise"}?`}
+        description="This removes the exercise and its sets from this workout."
+        confirmLabel="Remove exercise"
+        cancelLabel="Keep exercise"
+        variant="destructive"
+        onConfirm={() => {
+          if (removeTarget) void removeExercise(removeTarget.exerciseId);
+          setRemoveTarget(null);
+        }}
+        onClose={() => setRemoveTarget(null)}
+      />
+
       <PRModal
         isOpen={showPRModal}
         newPRs={prSummaryList}
-        onClose={() => {
-          setShowPRModal(false);
-          onWorkoutEnd();
-        }}
+        durationSeconds={workoutSummary.durationSeconds}
+        volume={workoutSummary.volume}
+        setCount={workoutSummary.setCount}
+        onClose={handleClosePRModal}
       />
     </>
   );

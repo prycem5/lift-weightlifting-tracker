@@ -16,7 +16,7 @@ Billing mode is `PAY_PER_REQUEST`. Primary key is `PK` (string) + `SK` (string).
  
 | Entity | PK | SK | Other attributes |
 |---|---|---|---|
-| `user` | Cognito `sub` | `user` (fixed) | `email`, `metricSystem`, `darkMode` |
+| `user` | Cognito `sub` | `user` (fixed) | `email`, `username`, `metricSystem`, `darkMode` |
 | `workout` | `sub` | `workout#<ISO timestamp>` | `timestamp`, `duration` |
 | `set` | `sub` | `workout#<timestamp>#set#<uuid>#<setIndex>` | `exerciseId`, `reps`, `weight` |
 | `pr` | `sub` | `pr#<exercise uuid>` | `exerciseId`, `weight` |

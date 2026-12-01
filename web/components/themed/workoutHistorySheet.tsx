@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Clock, Dumbbell, X } from "lucide-react";
 import { Workout, Set as LiftSet, Exercise } from "@/types/liftEntities";
 import { readRequest } from "@/utils/api";
-import { X, Calendar, Clock, Dumbbell } from "lucide-react";
+import { BottomSheet } from "./bottomSheet";
 
 interface WorkoutDetailModalProps {
   workout: Workout | null;
@@ -17,6 +18,26 @@ interface DisplayGroup {
   sets: LiftSet[];
 }
 
+const formatDuration = (seconds: number) => {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const remainder = seconds % 60;
+  if (hours > 0) return `${hours}h ${minutes}m ${remainder}s`;
+  return `${minutes}m ${remainder}s`;
+};
+
+const formatDate = (isoString: string) => {
+  const date = new Date(isoString.replace(/^workout#/, ""));
+  return Number.isNaN(date.getTime())
+    ? "Completed workout"
+    : date.toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+};
+
 export const WorkoutDetailModal = ({
   workout,
   exercises,
@@ -24,166 +45,162 @@ export const WorkoutDetailModal = ({
 }: WorkoutDetailModalProps) => {
   const [sets, setSets] = useState<LiftSet[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState(false);
 
   useEffect(() => {
     if (!workout) return;
+    let isCurrent = true;
 
     const fetchSets = async () => {
       setIsLoading(true);
+      setError(false);
       try {
-        const cleanTimestamp = workout?.timestamp.replace(/^workout#/, "");
-        console.log(cleanTimestamp);
+        const cleanTimestamp = workout.timestamp.replace(/^workout#/, "");
         const data = await readRequest<LiftSet[]>(
           `set?workoutId=${encodeURIComponent(cleanTimestamp)}`
         );
-        setSets(Array.isArray(data) ? data : []);
-      } catch (err) {
-        console.error("Error loading workout sets:", err);
-        setSets([]);
+        if (isCurrent) setSets(Array.isArray(data) ? data : []);
+      } catch (fetchError) {
+        console.error("Error loading workout sets:", fetchError);
+        if (isCurrent) {
+          setSets([]);
+          setError(true);
+        }
       } finally {
-        setIsLoading(false);
+        if (isCurrent) setIsLoading(false);
       }
     };
 
-    fetchSets();
+    void fetchSets();
+    return () => {
+      isCurrent = false;
+    };
   }, [workout]);
 
-  if (!workout) return null;
+  const groups = useMemo(() => {
+    const exerciseMap = new Map(
+      exercises.map((exercise) => [
+        exercise.entityId || exercise.SK,
+        exercise.name,
+      ])
+    );
+    const groupMap = new Map<string, DisplayGroup>();
+    const sortedSets = [...sets].sort((a, b) => a.setIndex - b.setIndex);
 
-  // Build a lookup map from exerciseId to name
-  const exerciseMap = new Map(
-    exercises.map((ex) => [ex.entityId || ex.SK, ex.name])
-  );
-
-  // Group sets by exercise
-  const groups: DisplayGroup[] = [];
-  const groupMap = new Map<string, DisplayGroup>();
-
-  // Sort sets by setIndex ascending
-  const sortedSets = [...sets].sort((a, b) => a.setIndex - b.setIndex);
-
-  for (const set of sortedSets) {
-    let group = groupMap.get(set.exerciseId);
-    if (!group) {
-      group = {
-        exerciseId: set.exerciseId,
-        exerciseName:
-          exerciseMap.get(set.exerciseId) ||
-          set.exerciseId.replace(/^exercise#/, "Exercise "),
-        sets: [],
-      };
-      groupMap.set(set.exerciseId, group);
-      groups.push(group);
+    for (const set of sortedSets) {
+      let group = groupMap.get(set.exerciseId);
+      if (!group) {
+        group = {
+          exerciseId: set.exerciseId,
+          exerciseName:
+            exerciseMap.get(set.exerciseId) ||
+            set.exerciseId.replace(/^exercise#/, "Exercise "),
+          sets: [],
+        };
+        groupMap.set(set.exerciseId, group);
+      }
+      group.sets.push(set);
     }
-    group.sets.push(set);
-  }
 
-  const formatDuration = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m}m ${s}s`;
-  };
-
-  const formatDate = (isoString: string) => {
-    const d = new Date(isoString);
-    return d.toLocaleDateString("en-US", {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  };
+    return [...groupMap.values()];
+  }, [exercises, sets]);
 
   const totalVolume = sets.reduce(
-    (acc, curr) => acc + (curr.reps || 0) * (curr.weight || 0),
+    (total, set) => total + (set.reps || 0) * (set.weight || 0),
     0
   );
+  const dateLabel = workout ? formatDate(workout.timestamp) : "Workout details";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
+    <BottomSheet
+      isOpen={Boolean(workout)}
+      onClose={onClose}
+      height="75dvh"
+      label={`Workout details: ${dateLabel}`}
     >
-      <div className="flex max-h-[85vh] w-full max-w-md flex-col rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 p-4">
-          <div>
-            <h2 className="text-base font-bold text-zinc-100 flex items-center gap-1.5">
-              <Calendar size={16} className="text-zinc-400" />
-              {formatDate(workout.timestamp)}
-            </h2>
-            <div className="mt-1 flex items-center gap-3 text-xs text-zinc-400">
-              <span className="flex items-center gap-1">
-                <Clock size={12} /> {formatDuration(workout.duration || 0)}
-              </span>
-              <span className="flex items-center gap-1">
-                <Dumbbell size={12} /> {totalVolume.toLocaleString()} lbs total
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-full p-1.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
-            aria-label="Close modal"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {isLoading ? (
-            <div className="py-12 text-center text-xs text-zinc-500">
-              Loading session sets...
-            </div>
-          ) : groups.length === 0 ? (
-            <div className="py-12 text-center text-xs text-zinc-500">
-              No sets recorded for this workout.
-            </div>
-          ) : (
-            groups.map((group) => (
-              <div
-                key={group.exerciseId}
-                className="rounded-xl border border-zinc-800 bg-zinc-950/40 p-3.5 space-y-2.5"
-              >
-                <p className="text-sm font-semibold text-zinc-200">
-                  {group.exerciseName}
-                </p>
-                <div className="space-y-1.5">
-                  {group.sets.map((s, idx) => (
-                    <div
-                      key={s.SK || idx}
-                      className="flex items-center justify-between rounded-lg bg-zinc-800 px-3 py-1.5 text-xs text-zinc-300"
-                    >
-                      <span className="font-mono text-zinc-500">
-                        Set {s.setIndex || idx + 1}
-                      </span>
-                      <div className="flex items-center gap-4">
-                        <span>
-                          <strong className="text-zinc-100">{s.reps}</strong>{" "}
-                          reps
-                        </span>
-                        <span>
-                          <strong className="text-zinc-100">{s.weight}</strong>{" "}
-                          lbs
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+      {workout && (
+        <>
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-subtle px-5 pb-4">
+            <div data-sheet-drag-handle className="touch-none">
+              <h2 className="text-xl font-bold tracking-tight text-primary">
+                {dateLabel}
+              </h2>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-secondary">
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
+                  <Clock size={14} aria-hidden="true" />
+                  {formatDuration(workout.duration || 0)}
+                </span>
+                {!isLoading && !error && (
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
+                    <Dumbbell size={14} aria-hidden="true" />
+                    {totalVolume.toLocaleString()} lbs
+                  </span>
+                )}
               </div>
-            ))
-          )}
-        </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-elevated text-secondary transition-colors active:opacity-80 hover:text-primary"
+              aria-label="Close workout details"
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
 
-        <div className="border-t border-zinc-800 p-3">
-
-        </div>
-      </div>
-    </div>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4">
+            {isLoading ? (
+              <div className="space-y-3" aria-label="Loading session sets">
+                <div className="h-24 animate-pulse rounded-2xl bg-elevated" />
+                <div className="h-24 animate-pulse rounded-2xl bg-elevated" />
+              </div>
+            ) : error ? (
+              <p className="py-12 text-center text-sm text-danger" role="alert">
+                Could not load this workout&apos;s sets.
+              </p>
+            ) : groups.length === 0 ? (
+              <p className="py-12 text-center text-sm text-muted">
+                No sets recorded for this workout.
+              </p>
+            ) : (
+              groups.map((group) => (
+                <section
+                  key={group.exerciseId}
+                  className="space-y-2.5 rounded-2xl border border-border-subtle bg-elevated p-3.5"
+                >
+                  <h3 className="text-[17px] font-bold text-primary">
+                    {group.exerciseName}
+                  </h3>
+                  <div className="space-y-1.5">
+                    {group.sets.map((set, index) => (
+                      <div
+                        key={set.SK || index}
+                        className="flex min-h-11 items-center justify-between rounded-xl bg-surface px-3 text-[13px] text-secondary"
+                      >
+                        <span className="tabular-nums text-muted">
+                          Set {set.setIndex || index + 1}
+                        </span>
+                        <div className="flex items-center gap-4 tabular-nums">
+                          <span>
+                            <strong className="text-primary">{set.reps}</strong>{" "}
+                            reps
+                          </span>
+                          <span>
+                            <strong className="text-primary">
+                              {set.weight}
+                            </strong>{" "}
+                            lbs
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))
+            )}
+          </div>
+        </>
+      )}
+    </BottomSheet>
   );
 };

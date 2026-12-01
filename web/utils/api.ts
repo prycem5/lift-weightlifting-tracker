@@ -3,7 +3,7 @@
 import { fetchAuthSession } from "aws-amplify/auth";
 
 interface payload {
-    attributes: Record<string, any>;
+    attributes: Record<string, unknown>;
     muscleGroup?: string;
     entityType?: string;
     workoutId?: string;

@@ -181,82 +181,64 @@ export const LoginForm = () => {
 
 
     return (
-        <>
-            <div className="flex flex-col items-center justiy-center bg-zinc-900 w-full max-w-md mx-4 rounded-md" role="main" aria-labelledby="login-title">
-                <form className="flex flex-col items-center justify-center w-full p-5" onSubmit={(e) => { e.preventDefault(); handleButton(); }} aria-label="Login form">
+        <section className="mx-4 w-full max-w-md rounded-2xl border border-border-subtle bg-surface" aria-label="Account access">
+            <form className="flex w-full flex-col items-center justify-center gap-1 p-5" onSubmit={(e) => { e.preventDefault(); handleButton(); }} aria-label="Login form">
+                <div className="w-full">
+                    <label htmlFor="email-input" className="text-sm font-medium text-secondary">Email</label>
+                    <input id="email-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={buttonType == "Verify" || buttonType == "Confirm Reset"} autoComplete="email" className="mt-1 mb-4 h-12 w-full rounded-xl border border-border-subtle bg-elevated px-3 text-base text-primary disabled:cursor-not-allowed disabled:opacity-50" aria-label="Email address" />
+                </div>
+
+                {buttonType !== "Reset Password" && buttonType != "Verify" && (
                     <div className="w-full">
-                        <label htmlFor="email-input" className="text-sm">Email</label>
-                        <input id="email-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={buttonType == "Verify" || buttonType == "Confirm Reset"} autoComplete="email" className="mb-4 p-2 rounded-md bg-zinc-800 text-white w-full disabled:opacity-50 disabled:cursor-not-allowed" aria-label="Email address" />
+                        <label htmlFor="password-input" className="text-sm font-medium text-secondary">{buttonType == "Confirm Reset" ? "New Password" : "Password"}</label>
+                        <div className="relative mt-1 mb-4">
+                            <input id="password-input" type={passwordVisbility == true ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={buttonType == "Confirm Reset" ? "new-password" : "current-password"} className="h-12 w-full rounded-xl border border-border-subtle bg-elevated px-3 pr-12 text-base text-primary" aria-label={buttonType == "Confirm Reset" ? "New password" : "Password"} />
+                            <button type="button" className="absolute inset-y-0 end-0 z-20 flex h-12 w-12 items-center justify-center rounded-xl text-muted transition-colors active:opacity-80 hover:text-secondary" onClick={() => setPasswordVisibility(!passwordVisbility)} aria-label={passwordVisbility ? "Hide password" : "Show password"} aria-pressed={passwordVisbility}>
+                                {passwordVisbility == true ? <EyeOff size={20} /> : <Eye size={20} />}
+                            </button>
+                        </div>
                     </div>
+                )}
 
-                    {buttonType !== "Reset Password" && buttonType != "Verify" && (
-                        <>
-                            <div className="w-full">
-                                <label htmlFor="password-input" className="text-sm">{buttonType == "Confirm Reset" ? "New Password" : "Password"}</label>
-                                <div className="relative mb-4">
-                                    <input id="password-input" type={passwordVisbility == true ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={buttonType == "Confirm Reset" ? "new-password" : "current-password"} className="p-2 rounded-md bg-zinc-800 text-white w-full" aria-label={buttonType == "Confirm Reset" ? "New password" : "Password"} />
-                                    <button type="button" className="absolute inset-y-0 end-0 flex items-center z-20 text-zinc-500 p-2 hover:text-zinc-400" onClick={() => setPasswordVisibility(!passwordVisbility)} aria-label={passwordVisbility ? "Hide password" : "Show password"} aria-pressed={passwordVisbility}>
-                                        {passwordVisbility == true ? (
-                                            <EyeOff size={20} />
-                                        ) : (
-                                            <Eye size={20} />
-                                        )}
-                                    </button>
-                                </div>
-                            </div>
-                        </>
-                    )}
+                {(buttonType == "Sign Up" || buttonType == "Confirm Reset") && (
+                    <div className="w-full">
+                        <label htmlFor="confirm-password-input" className="text-sm font-medium text-secondary">Confirm {buttonType == "Confirm Reset" ? "New " : ""}Password</label>
+                        <div className="relative mt-1 mb-4">
+                            <input id="confirm-password-input" type={confirmPasswordVisbility == true ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete={buttonType == "Confirm Reset" ? "new-password" : "current-password"} className="h-12 w-full rounded-xl border border-border-subtle bg-elevated px-3 pr-12 text-base text-primary" aria-label="Confirm password" />
+                            <button type="button" className="absolute inset-y-0 end-0 z-20 flex h-12 w-12 items-center justify-center rounded-xl text-muted transition-colors active:opacity-80 hover:text-secondary" onClick={() => setConfirmPasswordVisibility(!confirmPasswordVisbility)} aria-label={confirmPasswordVisbility ? "Hide confirm password" : "Show confirm password"} aria-pressed={confirmPasswordVisbility}>
+                                {confirmPasswordVisbility == true ? <EyeOff size={20} /> : <Eye size={20} />}
+                            </button>
+                        </div>
+                    </div>
+                )}
 
-                    {(buttonType == "Sign Up" || buttonType == "Confirm Reset") && (
-                        <>
-                            <div className="w-full">
-                                <label htmlFor="confirm-password-input" className="text-sm">Confirm {buttonType == "Confirm Reset" ? "New " : ""}Password</label>
-                                <div className="relative mb-4">
-                                    <input id="confirm-password-input" type={confirmPasswordVisbility == true ? "text" : "password"} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete={buttonType == "Confirm Reset" ? "new-password" : "current-password"} className="p-2 rounded-md bg-zinc-800 text-white w-full" aria-label="Confirm password" />
-                                    <button type="button" className="absolute inset-y-0 end-0 flex items-center z-20 text-zinc-500 p-2 hover:text-zinc-400" onClick={() => setConfirmPasswordVisibility(!confirmPasswordVisbility)} aria-label={confirmPasswordVisbility ? "Hide confirm password" : "Show confirm password"} aria-pressed={confirmPasswordVisbility}>
-                                        {confirmPasswordVisbility == true ? (
-                                            <EyeOff size={20} />
-                                        ) : (
-                                            <Eye size={20} />
-                                        )}
-                                    </button>
-                                </div>
-                            </div>
-                        </>
-                    )}
+                {(buttonType == "Verify" || buttonType == "Confirm Reset") && (
+                    <div className="w-full">
+                        <label htmlFor="code-input" className="text-sm font-medium text-secondary">Confirmation Code</label>
+                        <input id="code-input" type="text" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]*" className="mt-1 mb-4 h-12 w-full rounded-xl border border-border-subtle bg-elevated px-3 text-base text-primary" aria-label="Confirmation code" />
+                    </div>
+                )}
 
-                    {(buttonType == "Verify" || buttonType == "Confirm Reset") && (
-                        <>
-                            <div className="w-full">
-                                <label htmlFor="code-input" className="text-sm">Confirmation Code</label>
-                                <input id="code-input" type="text" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]*" className="mb-4 p-2 rounded-md bg-zinc-800 text-white w-full" aria-label="Confirmation code" />
-                            </div>
+                <button type="button" onClick={handleButton} className="mt-2 h-14 w-full rounded-xl bg-accent px-4 text-[15px] font-bold text-accent-contrast transition-opacity active:opacity-80" aria-busy={isLoading}>{isLoading == true ? "..." : buttonType}</button>
+            </form>
+            <div className="flex w-full flex-row flex-wrap items-center justify-center gap-2 p-3">
+                {buttonType !== "Reset Password" && buttonType !== "Sign Up" && buttonType !== "Verify" && buttonType !== "Confirm Reset" && (
+                    <>
+                        <button type="button" className="min-h-11 px-2 text-sm text-secondary transition-colors active:text-primary hover:text-primary" onClick={() => { setButtonType("Reset Password"); setSysMessage(""); }} aria-label="Navigate to forgot password">Forgot Password</button>
+                        <button type="button" className="min-h-11 px-2 text-sm text-secondary transition-colors active:text-primary hover:text-primary" onClick={() => { setButtonType("Sign Up"); setSysMessage(""); setPassword(""); setConfirmPassword(""); }} aria-label="Navigate to create new account">Create New Account</button>
+                    </>
+                )}
 
-                        </>
-                    )}
-
-                    <button type="button" onClick={handleButton} className="bg-zinc-700 hover:bg-zinc-500 press:bg-zinc-500 text-white font-bold py-2 px-4 m-1 rounded w-full" aria-busy={isLoading}>{isLoading == true ? "..." : buttonType}</button>
-                </form>
-                <div className="flex flex-row w-full gap-2 p-2 items-center justify-center">
-
-                    {buttonType !== "Reset Password" && buttonType !== "Sign Up" && buttonType !== "Verify" && buttonType !== "Confirm Reset" && (
-                        <>
-                            <button type="button" className="text-white border-r pr-2 press:underline hover:underline" onClick={() => { setButtonType("Reset Password"); setSysMessage(""); }} aria-label="Navigate to forgot password">Forgot Password</button>
-                            <button type="button" className="text-white press:underline hover:underline" onClick={() => { setButtonType("Sign Up"); setSysMessage(""); setPassword(""); setConfirmPassword(""); }} aria-label="Navigate to create new account">Create New Account</button>
-                        </>
-                    )}
-
-                    {buttonType !== "Sign In" && (
-                        <button type="button" className="text-white press:underline hover:underline" onClick={() => { setButtonType("Sign In"); setSysMessage(""); setPassword(""); setConfirmPassword(""); setCode(""); }} aria-label="Return to sign in">Return to Sign In</button>
-                    )}
-                </div>
-                <div className="flex w-full items-center justify-center text-center pb-2" role="status" aria-live="polite" aria-atomic="true">
-                    {sysMessage !== "" && (
-                        <p className="text-white">{sysMessage}</p>
-                    )}
-                </div>
+                {buttonType !== "Sign In" && (
+                    <button type="button" className="min-h-11 px-2 text-sm text-secondary transition-colors active:text-primary hover:text-primary" onClick={() => { setButtonType("Sign In"); setSysMessage(""); setPassword(""); setConfirmPassword(""); setCode(""); }} aria-label="Return to sign in">Return to Sign In</button>
+                )}
             </div>
-        </>
+            <div className="flex w-full items-center justify-center px-4 pb-4 text-center" role="status" aria-live="polite" aria-atomic="true">
+                {sysMessage !== "" && (
+                    <p className={`text-[13px] ${sysMessage.startsWith("Error:") ? "text-danger" : "text-secondary"}`}>{sysMessage}</p>
+                )}
+            </div>
+        </section>
     )
 
 }

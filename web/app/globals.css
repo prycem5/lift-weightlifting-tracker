@@ -1,32 +1,74 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-app: #0b0b0c;
+  --bg-surface: #151517;
+  --bg-elevated: #1e1e21;
+  --border-subtle: #2a2a2e;
+  --text-primary: #f5f5f6;
+  --text-secondary: #a1a1aa;
+  --text-muted: #8b8b94;
+  --accent-primary: #4c8dff;
+  --accent-contrast: #061226;
+  --pr: #f5b544;
+  --danger: #ff6b6b;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-app: #f6f6f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #efeff1;
+  --border-subtle: #e2e2e6;
+  --text-primary: #0b0b0c;
+  --text-secondary: #52525b;
+  --text-muted: #6b6b75;
+  --accent-primary: #2563eb;
+  --accent-contrast: #ffffff;
+  --pr: #b45309;
+  --danger: #c62828;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-app: var(--bg-app);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-border-subtle: var(--border-subtle);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent-primary);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-pr: var(--pr);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-inter);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
+  overscroll-behavior-y: none;
+  touch-action: manipulation;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans), system-ui, sans-serif;
 }
 
-html, body {
-  touch-action: manipulation;
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+input,
+select,
+textarea {
+  user-select: text;
 }
 
 @layer base {
@@ -34,5 +76,16 @@ html, body {
     input, select, textarea {
       font-size: 16px !important;
     }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

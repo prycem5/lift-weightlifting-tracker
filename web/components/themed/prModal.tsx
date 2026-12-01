@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { BottomSheet } from "./bottomSheet";
 
 interface PRSummary {
   exerciseName: string;
@@ -11,91 +11,98 @@ interface PRSummary {
 interface PRModalProps {
   isOpen: boolean;
   newPRs: PRSummary[];
+  durationSeconds: number;
+  volume: number;
+  setCount: number;
   onClose: () => void;
 }
 
-export const PRModal = ({ isOpen, newPRs, onClose }: PRModalProps) => {
-  const [mounted, setMounted] = useState(isOpen);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    if (isOpen) {
-      setMounted(true);
-      const frame = requestAnimationFrame(() => setVisible(true));
-      return () => cancelAnimationFrame(frame);
-    } else {
-      setVisible(false);
-      const timer = setTimeout(() => setMounted(false), 200);
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen]);
-
-  if (!mounted) {
-    return null;
-  }
-
-  return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4 pb-4 sm:pb-0 transition-opacity duration-200 ease-out backdrop-blur-sm ${visible ? "opacity-100" : "opacity-0"
-        }`}
-      role="presentation"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="pr-modal-title"
-        className={`w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-center shadow-2xl transition-all duration-200 ease-out transform ${visible
-            ? "scale-100 translate-y-0 opacity-100"
-            : "scale-95 translate-y-2 opacity-0"
-          }`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10 text-2xl">
-          🏆
-        </div>
-
-        <h2 id="pr-modal-title" className="text-xl font-bold text-zinc-100">
-          {newPRs.length > 0 ? "New PRs Crushed!" : "Workout Complete!"}
-        </h2>
-
-        <p className="mt-1 text-xs text-zinc-400">
-          {newPRs.length > 0
-            ? "You set new personal records during this session:"
-            : "Great consistency! Keep showing up."}
-        </p>
-
-        {newPRs.length > 0 && (
-          <div className="my-4 max-h-48 space-y-2 overflow-y-auto">
-            {newPRs.map((pr) => (
-              <div
-                key={pr.exerciseName}
-                className="flex items-center justify-between rounded-xl border border-zinc-800/80 bg-zinc-950/60 px-4 py-2.5 text-left text-xs"
-              >
-                <span className="font-medium text-zinc-200">
-                  {pr.exerciseName}
-                </span>
-                <span className="font-semibold text-amber-400">
-                  {pr.weight} lbs
-                  {pr.previousWeight && (
-                    <span className="ml-1 text-[10px] text-zinc-500">
-                      (+{(pr.weight - pr.previousWeight).toFixed(1)})
-                    </span>
-                  )}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="mt-2 w-full rounded-xl bg-zinc-100 py-2.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white active:opacity-75"
-        >
-          Continue
-        </button>
-      </div>
-    </div>
-  );
+const formatDuration = (totalSeconds: number) => {
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const pad = (value: number) => value.toString().padStart(2, "0");
+  return hours > 0
+    ? `${hours}:${pad(minutes)}:${pad(seconds)}`
+    : `${pad(Math.floor(totalSeconds / 60))}:${pad(seconds)}`;
 };
+
+export const PRModal = ({
+  isOpen,
+  newPRs,
+  durationSeconds,
+  volume,
+  setCount,
+  onClose,
+}: PRModalProps) => (
+  <BottomSheet
+    isOpen={isOpen}
+    onClose={onClose}
+    height="70dvh"
+    label="Workout complete"
+  >
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">
+      <header data-sheet-drag-handle className="touch-none">
+        {newPRs.length > 0 && (
+          <p className="mb-2 text-[13px] font-semibold tracking-wide text-pr">
+            NEW PERSONAL RECORDS
+          </p>
+        )}
+        <h2 className="text-[28px] font-bold tracking-tight text-primary">
+          Workout complete
+        </h2>
+      </header>
+
+      <div className="mt-6 grid grid-cols-3 gap-2">
+        {[
+          ["Time", formatDuration(durationSeconds)],
+          ["Volume", `${Math.round(volume).toLocaleString()} lbs`],
+          ["Sets", setCount.toString()],
+        ].map(([label, value]) => (
+          <div
+            key={label}
+            className="rounded-2xl border border-border-subtle bg-elevated p-3 text-center"
+          >
+            <p className="text-xs text-secondary">{label}</p>
+            <p className="mt-1 text-xl font-bold tabular-nums text-primary">
+              {value}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {newPRs.length > 0 && (
+        <div className="mt-5 space-y-2">
+          {newPRs.map((pr) => (
+            <div
+              key={pr.exerciseName}
+              className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface px-4 py-3.5"
+            >
+              <span className="text-sm font-semibold text-primary">
+                {pr.exerciseName}
+              </span>
+              <span className="text-right font-bold tabular-nums text-pr">
+                {pr.weight} lbs
+                {pr.previousWeight !== undefined && (
+                  <span className="ml-1 block text-xs font-medium text-secondary">
+                    +{(pr.weight - pr.previousWeight).toFixed(1)}
+                  </span>
+                )}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+
+    <div className="shrink-0 border-t border-border-subtle px-5 pt-3 pb-[max(env(safe-area-inset-bottom),16px)]">
+      <button
+        type="button"
+        onClick={onClose}
+        className="h-14 w-full rounded-[14px] bg-accent text-[15px] font-bold text-accent-contrast transition-opacity active:opacity-80"
+      >
+        Done
+      </button>
+    </div>
+  </BottomSheet>
+);

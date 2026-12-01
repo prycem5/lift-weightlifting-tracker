@@ -22,13 +22,14 @@ The repository is structured as a monorepo consisting of two primary packages:
 └── web/                    # Next.js (App Router) mobile Progressive Web App
     ├── app/
     │   ├── (public)/       # Browser splash page, install instructions & QR code
-    │   └── (pwa)/          # PWA-gated views (Login, Tabbed Dashboard)
-    ├── components/         # Modals, workout sheet, search, and navigation
+    │   └── (pwa)/          # PWA-gated login and dashboard
+    ├── components/         # Workout sheets, dialogs, search, and navigation
+    ├── context/            # Shared AppData context
     ├── types/              # TypeScript entities (User, Workout, Exercise, Set, PR)
     ├── utils/api.ts        # Authenticated REST API client
     ├── utils/cache.ts      # IndexedDB / Dexie offline storage
-    └── README.md           # Frontend setup, PWA config, and v1.1 design decisions
-```
+    └── README.md           # Frontend setup, architecture, and PWA behavior
+
 ## Configuration
  
 **Backend (`infra/.env.local`)**

@@ -1,9 +1,8 @@
 "use client";
 
-import { User, Plus, Home, History } from "lucide-react";
+import { History, Home, Plus, User } from "lucide-react";
 import { ActiveWorkoutSheet } from "@/components/themed/activeWorkoutSheet";
-import { Theme, THEME_TOKENS } from "@/types/themes";
-import { RestoredWorkoutData } from "@/app/(pwa)/dashboard/page";
+import type { RestoredWorkoutData } from "@/app/(pwa)/dashboard/page";
 
 export type NavTab = "dashboard" | "history" | "profile";
 
@@ -24,29 +23,21 @@ export const BottomNavBar = ({
   restoredData,
   onWorkoutEnd,
 }: BottomNavBarProps) => {
-  const theme: Theme = "dark";
-  const t = THEME_TOKENS[theme];
+  const startsWorkout = !isWorkoutActive && currentTab === "dashboard";
 
   const handleCenterButtonClick = () => {
-    if (!isWorkoutActive && currentTab === "dashboard") {
+    if (startsWorkout) {
       setIsWorkoutActive(true);
     } else {
       onTabChange("dashboard");
     }
   };
 
-  const getButtonClass = (tab: NavTab) => {
-    const isActive = currentTab === tab;
-    return `flex flex-col items-center gap-1 p-2 rounded-full transition-colors duration-150 focus:outline-none ${isActive ? "text-white bg-zinc-800" : `${t.iconIdle}${t.iconHover}`
-      }`;
-  };
-
-    return (
-    <div className="w-full font-sans sticky bottom-0 z-30">
+  return (
+    <div className="sticky bottom-0 z-30 w-full shrink-0">
       {isWorkoutActive && (
-        <div className="px-4 mb-2">
+        <div className="mb-2 px-3">
           <ActiveWorkoutSheet
-            theme={theme}
             restoredData={restoredData}
             onWorkoutEnd={onWorkoutEnd}
           />
@@ -54,42 +45,47 @@ export const BottomNavBar = ({
       )}
 
       <nav
-        className={`${t.navBg} border-t ${t.navBorder} w-full px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between shadow-2xl backdrop-blur-md`}
+        className="flex min-h-[88px] w-full items-center border-t border-border-subtle bg-app px-5 pt-2 pb-[max(env(safe-area-inset-bottom),28px)]"
         aria-label="Primary"
       >
-        <div className="pb-2 flex flex-row items-center justify-between w-full">
-      <button
+        <button
           type="button"
           onClick={() => onTabChange("profile")}
-          className={getButtonClass("profile")}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors active:opacity-80 ${
+            currentTab === "profile" ? "text-accent" : "text-muted"
+          }`}
+          aria-current={currentTab === "profile" ? "page" : undefined}
           aria-label="Profile"
         >
-          <User size={24} strokeWidth={2} />
+          <User size={24} strokeWidth={2} aria-hidden="true" />
+          <span>Profile</span>
         </button>
 
         <button
           type="button"
           onClick={handleCenterButtonClick}
-          className={`flex items-center justify-center w-12 h-12 rounded-full ${t.iconActiveBg} transition-transform active:scale-95 duration-150 focus:outline-none shadow-lg`}
-          aria-label={isWorkoutActive ? "Active workout running" : "Start workout"}
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast transition-transform active:scale-95 motion-reduce:transition-none"
+          aria-label={startsWorkout ? "Start workout" : "Home"}
         >
-          {(isWorkoutActive || currentTab !== "dashboard") ? (
-            <Home size={22} strokeWidth={2.25} />
+          {startsWorkout ? (
+            <Plus size={26} strokeWidth={2} aria-hidden="true" />
           ) : (
-            <Plus size={22} strokeWidth={2.25} />
+            <Home size={26} strokeWidth={2} aria-hidden="true" />
           )}
         </button>
 
         <button
           type="button"
           onClick={() => onTabChange("history")}
-          className={getButtonClass("history")}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-semibold transition-colors active:opacity-80 ${
+            currentTab === "history" ? "text-accent" : "text-muted"
+          }`}
+          aria-current={currentTab === "history" ? "page" : undefined}
           aria-label="History"
         >
-          <History size={24} strokeWidth={2} />
+          <History size={24} strokeWidth={2} aria-hidden="true" />
+          <span>History</span>
         </button>
-        </div>
-        
       </nav>
     </div>
   );
