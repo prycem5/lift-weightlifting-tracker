@@ -13,7 +13,6 @@ Live Demo: [LIFT](https://lift-weightlifting-tracker.vercel.app/)
 The repository is structured as a monorepo consisting of two primary packages:
 
 ```text
-.
 ├── infra/                  # Serverless AWS CDK infrastructure (TypeScript)
 │   ├── bin/infra.ts        # CDK application entry point
 │   ├── lib/infra-stack.ts  # DynamoDB, Cognito, Lambda, and API Gateway resources
@@ -29,6 +28,7 @@ The repository is structured as a monorepo consisting of two primary packages:
     ├── utils/api.ts        # Authenticated REST API client
     ├── utils/cache.ts      # IndexedDB / Dexie offline storage
     └── README.md           # Frontend setup, architecture, and PWA behavior
+```
 
 ## Configuration
  
