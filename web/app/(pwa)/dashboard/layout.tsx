@@ -1,6 +1,6 @@
 import { AppDataProvider } from "@/context/AppDataContext";
 
-export default function PwaLayout({
+export default function DashboardLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
